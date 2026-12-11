@@ -3703,8 +3703,8 @@ static int te_hostpol_cmd_mib(struct rtl_te_flow *te, char **tok,
 	if (ret)
 		return ret;
 
-	dev_info(te->dev,
-		 "hostpol[%u] raw ingress bytes=%llu/%llu pkt=%llu/%llu | egress bytes=%llu/%llu pkt=%llu/%llu\n",
+	dev_dbg(te->dev,
+		"hostpol[%u] raw ingress bytes=%llu/%llu pkt=%llu/%llu | egress bytes=%llu/%llu pkt=%llu/%llu\n",
 		 entry,
 		 raw[RTL_TE_HOSTPOL_DIR_INGRESS].cnt[4],
 		 raw[RTL_TE_HOSTPOL_DIR_INGRESS].cnt[5],
@@ -3714,8 +3714,8 @@ static int te_hostpol_cmd_mib(struct rtl_te_flow *te, char **tok,
 		 raw[RTL_TE_HOSTPOL_DIR_EGRESS].cnt[5],
 		 raw[RTL_TE_HOSTPOL_DIR_EGRESS].cnt[0],
 		 raw[RTL_TE_HOSTPOL_DIR_EGRESS].cnt[1]);
-	dev_info(te->dev, "hostpol[%u] accumulated rx=%llu tx=%llu\n",
-		 entry, rx, tx);
+	dev_dbg(te->dev, "hostpol[%u] accumulated rx=%llu tx=%llu\n",
+		entry, rx, tx);
 	return 0;
 }
 
