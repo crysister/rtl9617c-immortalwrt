@@ -142,6 +142,8 @@ int rtl_pon_xgpon_omci_key(struct rtl9617c_pon *pon, const u8 tag[8])
 	if (!ret) {
 		/* Stock session derivation installs both slots under the new KEK. */
 		pon->xgpon_key_valid = 0;
+		pon->xgpon_key_state = 0;
+		pon->xgpon_active_key = 0;
 		ret = rtl_xgpon_generate_data_key(pon, 0);
 		if (!ret) ret = rtl_xgpon_generate_data_key(pon, 1);
 	}
@@ -206,36 +208,51 @@ void rtl_pon_xgpon_key_irq(struct rtl9617c_pon *pon, u32 interrupts, u32 control
 	int ret = 0;
 
 	lockdep_assert_held(&pon->lock);
+	/* Process latched TK4/TK5 timeouts before a new Key_Control in the same
+	 * IRQ snapshot so a stale timeout cannot clobber the fresh transition. */
+	if (interrupts & BIT(5)) {
+		pon->xgpon_key_tk4++;
+		if (pon->xgpon_key_state == 2)
+			pon->xgpon_key_state = 0;
+	}
+	if (interrupts & BIT(6))
+		pon->xgpon_key_tk5++;
 	if (interrupts & BIT(7)) {
-		if (!pon->xgpon_key_ready || index < 1 || index > 2 || flag > 1) { ret = -EPROTO; goto error; }
+		if (!pon->xgpon_key_ready || index < 1 || index > 2 || flag > 1) {
+			ret = -EPROTO;
+			goto out;
+		}
 		index--;
 		if (!flag) {
 			ret = rtl_xgpon_generate_data_key(pon, index);
-			if (ret) goto error;
+			if (ret)
+				goto out;
 			rtl_pon_update(pon->mac + RTL_XGTC_4124, BIT(index), BIT(index));
 			if (pon->xgpon_key_state != 4 || pon->xgpon_active_key != index)
 				pon->xgpon_key_state = 2;
 		} else {
-			if (!(pon->xgpon_key_valid & BIT(index))) { ret = -ENOKEY; goto error; }
+			if (!(pon->xgpon_key_valid & BIT(index))) {
+				ret = -ENOKEY;
+				goto out;
+			}
 			rtl_xgpon_key_confirm(&io, index);
 			pon->xgpon_active_key = index;
-			if (pon->xgpon_key_state == 2) pon->xgpon_key_state = 4;
+			/* Confirm activated the validated slot in hardware; keep
+			 * software state aligned even after an earlier TK4 reset. */
+			pon->xgpon_key_state = 4;
 		}
 		rtl_xgpon_key_report(message, pon->xgpon_omcc_id, control,
 			flag ? pon->xgpon_key_name[index] : pon->xgpon_encrypted_key[index]);
 		ret = readl_poll_timeout(pon->mac + RTL_XGTC_4AFC, status, !(status & BIT(31)), 1, 10000);
 		if (!ret) {
 			rtl_xgpon_ploam_transmit(&io, message, false);
-			pon->xgpon_key_reports++; pon->ploam_tx++;
+			pon->xgpon_key_reports++;
+			pon->ploam_tx++;
 		}
 	}
-error:
-	if (interrupts & BIT(5)) {
-		pon->xgpon_key_tk4++;
-		if (pon->xgpon_key_state == 2) pon->xgpon_key_state = 0;
-	}
-	if (interrupts & BIT(6)) pon->xgpon_key_tk5++;
-	if (ret) pon->xgpon_activation_error = ret;
+out:
+	if (ret)
+		pon->xgpon_activation_error = ret;
 	memzero_explicit(message, sizeof(message));
 }
 
