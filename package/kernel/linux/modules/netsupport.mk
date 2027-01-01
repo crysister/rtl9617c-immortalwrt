@@ -1652,6 +1652,29 @@ endef
 $(eval $(call KernelPackage,wireguard))
 
 
+define KernelPackage/ovpn
+  SUBMENU:=$(NETWORK_SUPPORT_MENU)
+  TITLE:=OpenVPN data channel offload (in-tree)
+  DEPENDS:= \
+	  +kmod-udptunnel4 \
+	  +IPV6:kmod-udptunnel6 \
+	  +kmod-crypto-chacha20poly1305
+  KCONFIG:= \
+	  CONFIG_OVPN \
+	  CONFIG_DST_CACHE=y \
+	  CONFIG_STREAM_PARSER=y
+  FILES:=$(LINUX_DIR)/drivers/net/ovpn/ovpn.ko
+  AUTOLOAD:=$(call AutoLoad,30,ovpn)
+endef
+
+define KernelPackage/ovpn/description
+  In-tree Linux kernel module that enhances the performance of OpenVPN
+  userspace software by offloading data channel processing to kernelspace.
+endef
+
+$(eval $(call KernelPackage,ovpn))
+
+
 define KernelPackage/netconsole
   SUBMENU:=$(NETWORK_SUPPORT_MENU)
   TITLE:=Network console logging support
